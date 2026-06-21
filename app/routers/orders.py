@@ -13,7 +13,7 @@ from app.services.capi_tiktok import send_tiktok_purchase
 from app.services.catalog import calculate_items
 from app.services.catalog_visibility import assert_order_items_visible
 from app.services.markets import get_market_settings
-from app.services.offer_pricing import get_offer_prices, get_pack_market_details, get_pack_prices, get_product_market_details
+from app.services.offer_pricing import get_offer_prices, get_product_market_details
 from app.services.phone import PhoneValidationError, normalize_gulf_phone
 from app.services.ip_quality import client_ip_from_request, validate_ip
 from app.services.sheets import send_order_to_sheet
@@ -38,9 +38,7 @@ def create_order(
         calculated_items = calculate_items(
             payload.items,
             get_offer_prices(db, market["code"]),
-            get_pack_prices(db, market["code"]),
             get_product_market_details(db, market["code"]),
-            get_pack_market_details(db, market["code"]),
         )
         _assert_single_warehouse(calculated_items)
     except (PhoneValidationError, ValueError) as exc:

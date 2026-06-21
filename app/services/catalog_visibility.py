@@ -3,12 +3,12 @@ from sqlalchemy.orm import Session
 
 from app.db.models import CatalogMarketVisibility, CatalogVisibility, ProductUpsell
 from app.schemas.orders import OrderItemIn
-from app.services.catalog import PACKS, PRODUCTS
+from app.services.catalog import PRODUCTS
 from app.services.markets import normalize_market_code, valid_market_codes
 from app.services.offer_pricing import get_product_market_details
 
 
-VALID_ITEM_TYPES = {"product", "pack"}
+VALID_ITEM_TYPES = {"product"}
 DEFAULT_MARKET_CODES: dict[tuple[str, str], set[str]] = {
     ("product", "mini_portable_blender"): {"ksa"},
     ("product", "electric_meat_grinder"): {"ksa"},
@@ -26,18 +26,10 @@ def hidden_catalog_ids(db: Session, market_code: str | None = None) -> dict[str,
         for product_id in PRODUCTS
         if ("product", product_id) not in configured_items and code not in _default_market_codes("product", product_id)
     }
-    default_hidden_packs = {
-        pack_id
-        for pack_id in PACKS
-        if ("pack", pack_id) not in configured_items and code not in _default_market_codes("pack", pack_id)
-    }
     return {
         "product": {row.item_id for row in rows if row.item_type == "product"}
         | {row.item_id for row in market_rows if row.item_type == "product"}
         | default_hidden_products,
-        "pack": {row.item_id for row in rows if row.item_type == "pack"}
-        | {row.item_id for row in market_rows if row.item_type == "pack"}
-        | default_hidden_packs,
     }
 
 
@@ -163,26 +155,17 @@ def set_product_upsells(db: Session, source_product_id: str, market_code: str | 
 def assert_order_items_visible(db: Session, items: list[OrderItemIn], market_code: str | None = None) -> None:
     hidden = hidden_catalog_ids(db, market_code)
     hidden_products = hidden["product"]
-    hidden_packs = hidden["pack"]
 
     for item in items:
         if item.product_id in hidden_products:
             raise ValueError(f"Product is hidden and cannot be ordered: {item.product_id}")
-        if item.pack_id and item.pack_id in hidden_packs:
-            raise ValueError(f"Pack is hidden and cannot be ordered: {item.pack_id}")
-        if item.pack_id:
-            pack = PACKS.get(item.pack_id)
-            if pack and any(product_id in hidden_products for product_id in pack.product_ids):
-                raise ValueError(f"Pack contains a hidden product and cannot be ordered: {item.pack_id}")
 
 
 def _validate_catalog_item(item_type: str, item_id: str) -> None:
     if item_type not in VALID_ITEM_TYPES:
-        raise ValueError("item_type must be product or pack")
+        raise ValueError("item_type must be product")
     if item_type == "product" and item_id not in PRODUCTS:
         raise ValueError(f"Unknown product_id: {item_id}")
-    if item_type == "pack" and item_id not in PACKS:
-        raise ValueError(f"Unknown pack_id: {item_id}")
 
 
 def _default_market_codes(item_type: str, item_id: str) -> set[str]:
