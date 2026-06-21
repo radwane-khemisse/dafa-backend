@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import get_settings
 from app.db.models import AnalyticsEvent, Order, OrderItem
 from app.db.session import get_db
-from app.services.catalog import PACKS, PRODUCTS
+from app.services.catalog import PRODUCTS
 from app.services.catalog_visibility import (
     get_catalog_visibility,
     item_market_codes,
@@ -21,13 +21,9 @@ from app.services.catalog_visibility import (
 )
 from app.services.markets import list_market_settings, normalize_market_code, set_market_settings
 from app.services.offer_pricing import (
-    admin_pack_market_details,
-    admin_pack_prices,
     admin_product_market_details,
     admin_product_offers,
     set_offer_market_price,
-    set_pack_market_detail,
-    set_pack_market_price,
     set_product_market_detail,
 )
 from app.services.warehouses import WAREHOUSES_BY_MARKET
@@ -50,11 +46,6 @@ class CatalogMarketsUpdate(BaseModel):
 
 
 class OfferMarketPriceUpdate(BaseModel):
-    market_code: str
-    price: int
-
-
-class PackMarketPriceUpdate(BaseModel):
     market_code: str
     price: int
 
@@ -283,22 +274,7 @@ def catalog(
         }
         for product in PRODUCTS.values()
     ]
-    packs = [
-        {
-            "type": "pack",
-            "id": pack.id,
-            "slug": pack.id,
-            "name_ar": pack.id.replace("-", " "),
-            "name_en": pack.id.replace("-", " ").title(),
-            "hidden": visibility.get(("pack", pack.id), False),
-            "market_codes": item_market_codes(db, "pack", pack.id),
-            "product_ids": list(pack.product_ids),
-            "prices": admin_pack_prices(db, pack.id),
-            "details": admin_pack_market_details(db, pack.id),
-        }
-        for pack in PACKS.values()
-    ]
-    return {"markets": markets, "warehouses": WAREHOUSES_BY_MARKET, "products": products, "packs": packs}
+    return {"markets": markets, "warehouses": WAREHOUSES_BY_MARKET, "products": products}
 
 
 @router.post("/markets/{market_code}")
@@ -365,20 +341,6 @@ def update_offer_market_price(
     }
 
 
-@router.post("/catalog/packs/{pack_id}/prices")
-def update_pack_market_price(
-    pack_id: str,
-    payload: PackMarketPriceUpdate,
-    db: Session = Depends(get_db),
-    _: None = Depends(require_admin),
-) -> dict:
-    try:
-        row = set_pack_market_price(db, pack_id, payload.market_code, payload.price)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"pack_id": row.pack_id, "market_code": row.market_code, "price": row.price}
-
-
 @router.post("/catalog/products/{product_id}/details")
 def update_product_market_detail(
     product_id: str,
@@ -405,20 +367,6 @@ def update_product_upsells(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"product_id": product_id, "market_code": payload.market_code, "product_ids": [row.target_product_id for row in rows]}
-
-
-@router.post("/catalog/packs/{pack_id}/details")
-def update_pack_market_detail(
-    pack_id: str,
-    payload: CatalogMarketDetailUpdate,
-    db: Session = Depends(get_db),
-    _: None = Depends(require_admin),
-) -> dict:
-    try:
-        row = set_pack_market_detail(db, pack_id, payload.market_code, payload.sku, payload.cost)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"pack_id": row.pack_id, "market_code": row.market_code, "sku": row.sku, "cost": row.cost}
 
 
 def _serialize_orders(orders: list[Order]) -> list[dict]:
